@@ -1,6 +1,6 @@
 (function () {
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  var mail = "mailto:dee@gettruestarreviews.com?subject=Free%20month%20-%20TrueStar%20Reviews";
+  var mail = "#signup";
 
   var menuBtn = document.querySelector(".menu-btn");
   var mobileNav = document.querySelector(".mobile-nav");
@@ -108,4 +108,56 @@
   document.querySelectorAll('a[href^="mailto:"]').forEach(function (link) {
     if (!link.getAttribute("href")) link.setAttribute("href", mail);
   });
+
+  var form = document.getElementById("signup-form");
+  var status = document.getElementById("form-status");
+  if (form && status && window.fetch) {
+    var endpoint = "https://formsubmit.co/ajax/gettruestarreviews@gmail.com";
+    var deeLink = '<a href="mailto:dee@gettruestarreviews.com">dee@gettruestarreviews.com</a>';
+    function showStatus(kind, html) {
+      status.className = "form-status " + kind;
+      status.innerHTML = html;
+      status.hidden = false;
+    }
+    form.addEventListener("submit", function (event) {
+      if (!form.checkValidity()) return;
+      event.preventDefault();
+      var button = form.querySelector('button[type="submit"]');
+      var data = {};
+      new FormData(form).forEach(function (value, key) {
+        if (key !== "_next") data[key] = value;
+      });
+      button.disabled = true;
+      var label = button.textContent;
+      button.textContent = "Sending...";
+      showStatus("pending", "Sending your request...");
+      fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        body: JSON.stringify(data)
+      }).then(function (response) {
+        return response.json().catch(function () { return {}; }).then(function (body) {
+          return { ok: response.ok, body: body || {} };
+        });
+      }).then(function (result) {
+        var body = result.body;
+        var success = body.success === true || body.success === "true";
+        var message = String(body.message || "");
+        if (/activat/i.test(message)) {
+          showStatus("pending", "<strong>Thanks! We received your request.</strong> It is waiting for a one-time setup step on our side. If you don't hear from Dee within 1 business day, please email " + deeLink + ".");
+          form.reset();
+        } else if (result.ok && success) {
+          showStatus("success", "<strong>Thanks! We got your request.</strong> Dee will email you within 1 business day from " + deeLink + ".");
+          form.reset();
+        } else {
+          showStatus("error", "<strong>Sorry, your request could not be sent.</strong> Please email Dee at " + deeLink + " and we'll get you started.");
+        }
+      }).catch(function () {
+        showStatus("error", "<strong>Sorry, your request could not be sent.</strong> Please check your connection, or email Dee at " + deeLink + ".");
+      }).then(function () {
+        button.disabled = false;
+        button.textContent = label;
+      });
+    });
+  }
 })();
