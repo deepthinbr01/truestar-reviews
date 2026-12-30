@@ -138,6 +138,34 @@
         window.location.href = mailto;
       } catch (e) {}
     }
+    var web3Endpoint = "https://api.web3forms.com/submit";
+    var web3Key = "f1023fa4-e933-463f-b986-e21098e8d8fe";
+    function postJSON(url, payload) {
+      var controller = typeof window.AbortController === "function" ? new AbortController() : null;
+      var timer = null;
+      var options = {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        body: JSON.stringify(payload)
+      };
+      if (controller) {
+        options.signal = controller.signal;
+        timer = window.setTimeout(function () { controller.abort(); }, timeoutMs);
+      }
+      return fetch(url, options).then(function (response) {
+        return response.json().catch(function () { return {}; }).then(function (body) {
+          if (timer) window.clearTimeout(timer);
+          body = body || {};
+          return {
+            ok: response.ok && (body.success === true || body.success === "true"),
+            message: String(body.message || "")
+          };
+        });
+      }, function (err) {
+        if (timer) window.clearTimeout(timer);
+        throw err;
+      });
+    }
     form.addEventListener("submit", function (event) {
       if (!form.checkValidity()) return;
       event.preventDefault();
@@ -150,38 +178,32 @@
       var label = button.textContent;
       button.textContent = "Sending...";
       showStatus("pending", "Sending your request...");
-      var controller = typeof window.AbortController === "function" ? new AbortController() : null;
-      var timer = null;
-      var options = {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Accept": "application/json" },
-        body: JSON.stringify(data)
-      };
-      if (controller) {
-        options.signal = controller.signal;
-        timer = window.setTimeout(function () { controller.abort(); }, timeoutMs);
+      function done() {
+        showStatus("success", "<strong>Thanks! We got your request.</strong> Dee will email you within 1 business day from " + deeLink + ".");
+        form.reset();
       }
-      fetch(endpoint, options).then(function (response) {
-        return response.json().catch(function () { return {}; }).then(function (body) {
-          return { ok: response.ok, body: body || {} };
+      var web3Data = {
+        access_key: web3Key,
+        subject: "New free month signup - TrueStar Reviews",
+        from_name: "TrueStar Reviews website",
+        name: data.name || "",
+        business: data.business || "",
+        email: data.email || "",
+        botcheck: data._honey || ""
+      };
+      postJSON(web3Endpoint, web3Data).then(function (r) {
+        if (r.ok) return "sent";
+        throw new Error("web3forms failed");
+      }).catch(function () {
+        return postJSON(endpoint, data).then(function (r) {
+          if (r.ok || /activat/i.test(r.message)) return "sent";
+          throw new Error("formsubmit failed");
         });
-      }).then(function (result) {
-        var body = result.body;
-        var success = body.success === true || body.success === "true";
-        var message = String(body.message || "");
-        if (/activat/i.test(message)) {
-          showStatus("pending", "<strong>Thanks! We received your request.</strong> It is waiting for a one-time setup step on our side. If you don't hear from Dee within 1 business day, please email " + deeLink + ".");
-          form.reset();
-        } else if (result.ok && success) {
-          showStatus("success", "<strong>Thanks! We got your request.</strong> Dee will email you within 1 business day from " + deeLink + ".");
-          form.reset();
-        } else {
-          offerEmailFallback();
-        }
+      }).then(function () {
+        done();
       }).catch(function () {
         offerEmailFallback();
       }).then(function () {
-        if (timer) window.clearTimeout(timer);
         button.disabled = false;
         button.textContent = label;
       });
