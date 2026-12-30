@@ -114,10 +114,29 @@
   if (form && status && window.fetch) {
     var endpoint = "https://formsubmit.co/ajax/gettruestarreviews@gmail.com";
     var deeLink = '<a href="mailto:dee@gettruestarreviews.com">dee@gettruestarreviews.com</a>';
+    var timeoutMs = 10000;
     function showStatus(kind, html) {
       status.className = "form-status " + kind;
       status.innerHTML = html;
       status.hidden = false;
+    }
+    function fieldValue(name) {
+      var el = form.elements[name];
+      return el && el.value ? String(el.value).trim() : "";
+    }
+    function offerEmailFallback() {
+      var body = "Name: " + fieldValue("name") + "\n" +
+        "Business: " + fieldValue("business") + "\n" +
+        "Email: " + fieldValue("email");
+      var mailto = "mailto:dee@gettruestarreviews.com" +
+        "?subject=" + encodeURIComponent("New free month signup - TrueStar Reviews") +
+        "&body=" + encodeURIComponent(body);
+      showStatus("pending",
+        "Our form is having trouble right now. Tap the button below to send your details by email, and Dee will reply within 1 business day." +
+        '<p style="margin:10px 0 0"><a class="btn btn-gold" href="' + mailto + '">Send by email</a></p>');
+      try {
+        window.location.href = mailto;
+      } catch (e) {}
     }
     form.addEventListener("submit", function (event) {
       if (!form.checkValidity()) return;
@@ -131,11 +150,18 @@
       var label = button.textContent;
       button.textContent = "Sending...";
       showStatus("pending", "Sending your request...");
-      fetch(endpoint, {
+      var controller = typeof window.AbortController === "function" ? new AbortController() : null;
+      var timer = null;
+      var options = {
         method: "POST",
         headers: { "Content-Type": "application/json", "Accept": "application/json" },
         body: JSON.stringify(data)
-      }).then(function (response) {
+      };
+      if (controller) {
+        options.signal = controller.signal;
+        timer = window.setTimeout(function () { controller.abort(); }, timeoutMs);
+      }
+      fetch(endpoint, options).then(function (response) {
         return response.json().catch(function () { return {}; }).then(function (body) {
           return { ok: response.ok, body: body || {} };
         });
@@ -150,11 +176,12 @@
           showStatus("success", "<strong>Thanks! We got your request.</strong> Dee will email you within 1 business day from " + deeLink + ".");
           form.reset();
         } else {
-          showStatus("error", "<strong>Sorry, your request could not be sent.</strong> Please email Dee at " + deeLink + " and we'll get you started.");
+          offerEmailFallback();
         }
       }).catch(function () {
-        showStatus("error", "<strong>Sorry, your request could not be sent.</strong> Please check your connection, or email Dee at " + deeLink + ".");
+        offerEmailFallback();
       }).then(function () {
+        if (timer) window.clearTimeout(timer);
         button.disabled = false;
         button.textContent = label;
       });
